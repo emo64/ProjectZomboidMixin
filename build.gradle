@@ -1,0 +1,50 @@
+plugins {
+    id 'java'
+    id 'com.gradleup.shadow' version '9.6.1'
+}
+
+group = 'ink.szd.pz_optimize_framework'
+version = '1.0'
+
+repositories {
+    mavenCentral()
+    maven {
+        url = uri('https://repo.spongepowered.org/repository/maven-public/')
+    }
+    maven { url 'https://jitpack.io' }
+}
+
+dependencies {
+    implementation 'org.spongepowered:mixin:0.8.5'
+    implementation 'com.google.code.gson:gson:2.13.2'
+    implementation 'com.github.LlamaLad7.MixinExtras:mixinextras-common:0.2.2'
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+    implementation 'org.ow2.asm:asm:9.8'
+    implementation 'org.ow2.asm:asm-tree:9.8'
+    implementation 'org.ow2.asm:asm-commons:9.8'
+    implementation 'org.ow2.asm:asm-util:9.8'
+    compileOnly files('libs/projectzomboid.jar')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+}
+
+def agentManifest = [
+        'Premain-Class': 'ink.szd.pz_optimize_framework.AgentMain',
+        'Can-Redefine-Classes': 'true',
+        'Can-Retransform-Classes': 'true'
+]
+
+jar {
+    enabled = false
+}
+
+shadowJar {
+    archiveClassifier.set('')
+    mergeServiceFiles()
+    manifest {
+        attributes(agentManifest)
+    }
+}
