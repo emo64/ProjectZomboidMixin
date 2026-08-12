@@ -4,7 +4,9 @@
   "compatibilityLevel": "JAVA_8",
   "mixins": [
     "GameWindowEnterMixin",
-    "SleepOptionMixin"
+    "SleepOptionMixin",
+    "TranslatorGsonMixin",
+    "IsoMetaChunkRoomIndexMixin"
   ],
   "client": [],
   "server": []
