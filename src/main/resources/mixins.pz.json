@@ -3,6 +3,7 @@
   "package": "ink.szd.pz_optimize_framework.mixins",
   "compatibilityLevel": "JAVA_8",
   "mixins": [
+    "GameWindowEnterMixin",
     "SleepOptionMixin"
   ],
   "client": [],
