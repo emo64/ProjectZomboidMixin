@@ -1,5 +1,9 @@
-package ink.szd.pz_optimize_framework;
+package ink.szd.pz_optimize_framework.debug;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
@@ -7,11 +11,14 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Scans every class on the classpath that carries a {@code @Mixin} annotation and
@@ -48,28 +55,17 @@ public final class MixinDebug {
     private static final Map<String, MixinInfo> MIXINS = new LinkedHashMap<>();
     private static final ArrayList<String> APPLIED_TARGETS = new ArrayList<>();
 
-    /** Soft width limit for a single output line before wrapping. */
-    private static final int MAX_WIDTH = 80;
+    /** Mixin class simple names declared in the mixins array of mixins.pz.json. */
+    private static final Set<String> REGISTERED_MIXINS = new LinkedHashSet<>();
 
     private static volatile boolean dumped = false;
-
-    /** A single discovered mixin and the target class names it declares. */
-    public static final class MixinInfo {
-        public final String mixinSimpleName;
-        public final List<String> targetClasses = new ArrayList<>();
-        /** map: declared target class -> sorted, ':'-joined list of handler methods */
-        public final Map<String, String> targetMethods = new LinkedHashMap<>();
-
-        MixinInfo(String simpleName) {
-            this.mixinSimpleName = simpleName;
-        }
-    }
 
     /**
      * Scans the context classloader resources under {@code packageName} for classes
      * annotated with {@code @Mixin} and parses their target methods from bytecode.
      */
     public static void scanPackage(String packageName) {
+        loadConfig("mixins.pz.json");
         String path = packageName.replace('.', '/');
         ClassLoader loader = Thread.currentThread().getContextClassLoader();
         try {
@@ -80,6 +76,44 @@ public final class MixinDebug {
             }
         } catch (Exception e) {
             System.err.println("[MixinDebug] Failed to scan package " + packageName + ": " + e);
+        }
+    }
+
+    /**
+     * Loads the mixin config resource and collects the simple class names listed
+     * in its "mixins" (and "client"/"server") arrays. Any scanned mixin not listed
+     * here is treated as disabled.
+     */
+    private static void loadConfig(String resourcePath) {
+        if (!REGISTERED_MIXINS.isEmpty()) {
+            return;
+        }
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        try (InputStream is = loader.getResourceAsStream(resourcePath)) {
+            if (is == null) {
+                System.err.println("[MixinDebug] Config not found: " + resourcePath);
+                return;
+            }
+            String json = new String(readAll(is), StandardCharsets.UTF_8);
+            JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+            collectArray(root, "mixins");
+            collectArray(root, "client");
+            collectArray(root, "server");
+        } catch (Exception e) {
+            System.err.println("[MixinDebug] Failed to load config " + resourcePath + ": " + e);
+        }
+    }
+
+    private static void collectArray(JsonObject root, String key) {
+        JsonElement element = root.get(key);
+        if (element == null || !element.isJsonArray()) {
+            return;
+        }
+        JsonArray array = element.getAsJsonArray();
+        for (JsonElement e : array) {
+            if (e.isJsonPrimitive()) {
+                REGISTERED_MIXINS.add(e.getAsString());
+            }
         }
     }
 
@@ -185,6 +219,7 @@ public final class MixinDebug {
 
             String simpleName = node.name.substring(node.name.lastIndexOf('/') + 1);
             MixinInfo info = new MixinInfo(simpleName);
+            info.disabled = !REGISTERED_MIXINS.contains(simpleName);
 
             extractTargetClasses(mixinAnn, info);
             extractTargetMethods(node, info);
@@ -322,7 +357,7 @@ public final class MixinDebug {
     }
 
     /**
-     * Prints a tree per mixin (target -> methods) plus a summary. This is the
+     * Prints the current injection status for all discovered mixins. This is the
      * entry point wired to {@code GameWindow.enter()}.
      */
     public static void dumpAll() {
@@ -330,97 +365,6 @@ public final class MixinDebug {
             return;
         }
         dumped = true;
-
-        if (MIXINS.isEmpty()) {
-            System.out.println("[MixinDebug] No mixins discovered (package scan found nothing).");
-            return;
-        }
-
-        System.out.println("[MixinDebug] Dumping Mixin Debug Info:");
-        int total = MIXINS.size();
-        int failed = 0;
-        int idx = 0;
-
-        for (Map.Entry<String, MixinInfo> entry : MIXINS.entrySet()) {
-            MixinInfo info = entry.getValue();
-            boolean lastMixin = (++idx == total);
-
-            System.out.println("  |-- " + info.mixinSimpleName);
-
-            boolean mixinFailed = false;
-            int tCount = info.targetClasses.size();
-            for (int ti = 0; ti < tCount; ti++) {
-                String target = info.targetClasses.get(ti);
-                boolean lastTarget = (ti == tCount - 1);
-                String targetBranch = lastTarget ? "  |    --> " : "  |    |-- ";
-                System.out.println(targetBranch + target);
-
-                String methods = info.targetMethods.getOrDefault(target, "");
-                boolean targetApplied = isApplied(target);
-                if (!targetApplied) {
-                    mixinFailed = true;
-                }
-                printMethods(targetApplied, methods);
-            }
-
-            if (mixinFailed) {
-                failed++;
-            }
-            if (!lastMixin) {
-                System.out.println();
-            }
-        }
-
-        System.out.println();
-        System.out.println(total + " Mixins, " + failed + " Failed!!!");
-    }
-
-    private static void printMethods(boolean applied, String methods) {
-        String status = applied ? " applied" : " failed, maybe wrong method annotations?";
-        String firstPrefix = "  |    ||-- ";
-        String contPrefix = "  |    |     ";
-
-        if (methods == null || methods.isEmpty()) {
-            System.out.println(firstPrefix + "[???]" + status);
-            return;
-        }
-
-        String bracket = "[" + methods + "]";
-        if (firstPrefix.length() + bracket.length() + status.length() <= MAX_WIDTH) {
-            System.out.println(firstPrefix + bracket + status);
-            return;
-        }
-
-        String[] parts = methods.split(":");
-        StringBuilder content = new StringBuilder();
-        int col = 0;
-        int budget = MAX_WIDTH - firstPrefix.length() - status.length() - 1; // reserve ']' + status
-        boolean first = true;
-        for (String p : parts) {
-            int add = p.length() + (first ? 0 : 1);
-            if (col + add > budget) {
-                content.append('\n');
-                col = 0;
-                budget = MAX_WIDTH - contPrefix.length();
-                first = true;
-                add = p.length();
-            }
-            if (!first) {
-                content.append(':');
-            }
-            content.append(p);
-            col += add;
-            first = false;
-        }
-
-        String[] lines = content.toString().split("\n");
-        for (int i = 0; i < lines.length; i++) {
-            String prefix = (i == 0) ? firstPrefix : contPrefix;
-            if (i == lines.length - 1) {
-                System.out.println(prefix + "[" + lines[i] + "]" + status);
-            } else {
-                System.out.println(prefix + lines[i]);
-            }
-        }
+        System.out.print(new MixinFormatter(MIXINS, MixinDebug::isApplied).format());
     }
 }

@@ -1,6 +1,6 @@
 package ink.szd.pz_optimize_framework.mixins;
 
-import ink.szd.pz_optimize_framework.MixinDebug;
+import ink.szd.pz_optimize_framework.debug.MixinDebug;
 import org.spongepowered.asm.mixin.Debug;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

@@ -1,12 +1,12 @@
 package ink.szd.pz_optimize_framework.bootstrap;
 
+import ink.szd.pz_optimize_framework.debug.MixinDebug;
 import org.spongepowered.asm.mixin.transformer.IMixinTransformer;
 
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 
 public record PZClassTransformer(IMixinTransformer transformer) implements ClassFileTransformer {
-
     @Override
     public byte[] transform(ClassLoader loader, String className, Class<?> classBeingRedefined, ProtectionDomain protectionDomain, byte[] classfileBuffer) {
         if (className == null) return null;
@@ -14,11 +14,14 @@ public record PZClassTransformer(IMixinTransformer transformer) implements Class
             String classDotName = className.replace('/', '.');
             byte[] result = transformer.transformClassBytes(classDotName, classDotName, classfileBuffer);
 
-            if (className.contains("ISWorldObjectContextMenuLogic")) {
-                if (result != null && result != classfileBuffer && result.length != classfileBuffer.length) {
-                    System.out.println("[Agent Diagnostics] >>> Mixin Applied !!!");
-                } else {
-                    System.out.println("[Agent Diagnostics] >>> " + className + " Passed by mixin, but failed to apply [XXX]");
+            boolean applied = result != null && !java.util.Arrays.equals(result, classfileBuffer);
+            MixinDebug.recordApplied(classDotName, applied);
+
+            if (className.contains("GameWindow")) {
+                if (applied) {
+                    System.out.println("[Agent Diagnostics] >>> [" + className + "] Mixin Applied !!!");
+                } else if (!MixinDebug.isApplied(classDotName)) {
+                    System.out.println("[Agent Diagnostics] >>> warning, mixin debug dumps will not be available since [GameWindow] is not being transformed.");
                 }
             }
 
