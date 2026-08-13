@@ -21,14 +21,17 @@ public final class MixinFormatter {
 
     private static final String STATUS_APPLIED = " applied";
     private static final String STATUS_FAILED = " failed, maybe wrong method annotations?";
+    private static final String STATUS_NOT_LOADED = " (target not loaded yet)";
     private static final String STATUS_DISABLED = " (disabled)";
 
     private final Map<String, MixinInfo> mixins;
     private final Predicate<String> isApplied;
+    private final Predicate<String> isSeen;
 
-    public MixinFormatter(Map<String, MixinInfo> mixins, Predicate<String> isApplied) {
+    public MixinFormatter(Map<String, MixinInfo> mixins, Predicate<String> isApplied, Predicate<String> isSeen) {
         this.mixins = mixins;
         this.isApplied = isApplied;
+        this.isSeen = isSeen;
     }
 
     /**
@@ -64,10 +67,11 @@ public final class MixinFormatter {
 
                 String methods = info.targetMethods.getOrDefault(target, "");
                 boolean targetApplied = info.disabled || isApplied.test(target);
-                if (!targetApplied) {
+                boolean targetSeen = info.disabled || isSeen.test(target);
+                if (!targetApplied && targetSeen) {
                     mixinFailed = true;
                 }
-                appendMethods(sb, info.disabled, targetApplied, methods);
+                appendMethods(sb, info.disabled, targetApplied, targetSeen, methods);
             }
 
             if (info.disabled) {
@@ -87,12 +91,14 @@ public final class MixinFormatter {
         return sb.toString();
     }
 
-    private void appendMethods(StringBuilder sb, boolean disabled, boolean applied, String methods) {
+    private void appendMethods(StringBuilder sb, boolean disabled, boolean applied, boolean seen, String methods) {
         String status;
         if (disabled) {
             status = STATUS_DISABLED;
         } else if (applied) {
             status = STATUS_APPLIED;
+        } else if (!seen) {
+            status = STATUS_NOT_LOADED;
         } else {
             status = STATUS_FAILED;
         }

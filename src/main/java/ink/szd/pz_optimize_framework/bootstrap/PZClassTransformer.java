@@ -12,6 +12,7 @@ public record PZClassTransformer(IMixinTransformer transformer) implements Class
         if (className == null) return null;
         if (className.startsWith("zombie/")) {
             String classDotName = className.replace('/', '.');
+            MixinDebug.recordSeen(classDotName);
             byte[] result = transformer.transformClassBytes(classDotName, classDotName, classfileBuffer);
 
             boolean applied = result != null && !java.util.Arrays.equals(result, classfileBuffer);
@@ -24,7 +25,6 @@ public record PZClassTransformer(IMixinTransformer transformer) implements Class
                     System.out.println("[Agent Diagnostics] >>> warning, mixin debug dumps will not be available since [GameWindow] is not being transformed.");
                 }
             }
-
             return result;
         }
         return null;

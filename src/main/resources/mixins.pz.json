@@ -6,7 +6,8 @@
     "GameWindowEnterMixin",
     "SleepOptionMixin",
     "TranslatorGsonMixin",
-    "IsoMetaChunkRoomIndexMixin"
+    "IsoMetaChunkRoomIndexMixin",
+    "RecipeCodeOnCreateMakeCoffeeFluidMixin"
   ],
   "client": [],
   "server": []

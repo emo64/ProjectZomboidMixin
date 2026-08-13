@@ -54,6 +54,8 @@ public final class MixinDebug {
 
     private static final Map<String, MixinInfo> MIXINS = new LinkedHashMap<>();
     private static final ArrayList<String> APPLIED_TARGETS = new ArrayList<>();
+    /** Every zombie/* class that has been offered to the mixin transformer. */
+    private static final ArrayList<String> SEEN_TARGETS = new ArrayList<>();
 
     /** Mixin class simple names declared in the mixins array of mixins.pz.json. */
     private static final Set<String> REGISTERED_MIXINS = new LinkedHashSet<>();
@@ -343,6 +345,18 @@ public final class MixinDebug {
         return null;
     }
 
+    /** Records that the given target class was offered to the transformer. */
+    public static void recordSeen(String targetClass) {
+        if (!SEEN_TARGETS.contains(targetClass)) {
+            SEEN_TARGETS.add(targetClass);
+        }
+    }
+
+    /** True if the given target class has ever been seen by the transformer. */
+    public static boolean isSeen(String targetClass) {
+        return SEEN_TARGETS.contains(targetClass);
+    }
+
     /** Records whether the given target class got a non-identical bytecode result. */
     public static void recordApplied(String targetClass, boolean applied) {
         if (!applied || APPLIED_TARGETS.contains(targetClass)) {
@@ -365,6 +379,6 @@ public final class MixinDebug {
             return;
         }
         dumped = true;
-        System.out.print(new MixinFormatter(MIXINS, MixinDebug::isApplied).format());
+        System.out.print(new MixinFormatter(MIXINS, MixinDebug::isApplied, MixinDebug::isSeen).format());
     }
 }
