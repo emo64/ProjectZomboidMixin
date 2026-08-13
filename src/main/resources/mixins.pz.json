@@ -7,7 +7,11 @@
     "SleepOptionMixin",
     "TranslatorGsonMixin",
     "IsoMetaChunkRoomIndexMixin",
-    "RecipeCodeOnCreateMakeCoffeeFluidMixin"
+    "RecipeCodeOnCreateMakeCoffeeFluidMixin",
+    "lua_reload.IngameStateExitPersistMixin",
+    "lua_reload.ConnectToServerReconnectSkipMixin",
+    "lua_reload.GameWindowInitModsRestoreMixin",
+    "lua_reload.CoreResetLuaDiagMixin"
   ],
   "client": [],
   "server": []

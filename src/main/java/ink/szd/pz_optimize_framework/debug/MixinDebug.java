@@ -114,7 +114,12 @@ public final class MixinDebug {
         JsonArray array = element.getAsJsonArray();
         for (JsonElement e : array) {
             if (e.isJsonPrimitive()) {
-                REGISTERED_MIXINS.add(e.getAsString());
+                String className = e.getAsString();
+                int lastDot = className.lastIndexOf('.');
+                if (lastDot >= 0) {
+                    className = className.substring(lastDot + 1);
+                }
+                REGISTERED_MIXINS.add(className);
             }
         }
     }
