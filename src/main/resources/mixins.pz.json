@@ -8,6 +8,8 @@
     "TranslatorGsonMixin",
     "IsoMetaChunkRoomIndexMixin",
     "RecipeCodeOnCreateMakeCoffeeFluidMixin",
+    "ecs.ECSGetClassCacheMixin",
+    "ecs.GameCharacterStateMachineCacheMixin",
     "lua_reload.IngameStateExitPersistMixin",
     "lua_reload.ConnectToServerReconnectSkipMixin",
     "lua_reload.GameWindowInitModsRestoreMixin",
