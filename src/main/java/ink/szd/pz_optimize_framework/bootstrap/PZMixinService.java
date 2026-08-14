@@ -4,11 +4,15 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.launch.platform.container.ContainerHandleVirtual;
 import org.spongepowered.asm.launch.platform.container.IContainerHandle;
+import org.spongepowered.asm.logging.ILogger;
+import org.spongepowered.asm.logging.Level;
+import org.spongepowered.asm.logging.LoggerAdapterAbstract;
 import org.spongepowered.asm.service.*;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PrintStream;
 import java.net.URL;
 import java.util.Collection;
 import java.util.List;
@@ -69,6 +73,78 @@ public class PZMixinService extends MixinServiceAbstract {
             return is;
         }
         return Thread.currentThread().getContextClassLoader().getResourceAsStream(name);
+    }
+
+    /**
+     * Mixin's default adapter sinks every message ("Default Logger (No Logging)"),
+     * which is why injection errors/warnings never reached the console even with
+     * mixin.debug.verbose enabled. Return a console logger instead so all Mixin
+     * internals (Injector, InjectionInfo, InjectionPoint, ...) write to the
+     * standard streams.
+     */
+    @Override
+    protected ILogger createLogger(String name) {
+        return new ConsoleLogger(name);
+    }
+
+    /**
+     * Minimal console logger: WARN/ERROR/FATAL go to System.err, INFO/DEBUG/TRACE
+     * go to System.out. No logging framework is required at runtime.
+     */
+    static final class ConsoleLogger extends LoggerAdapterAbstract {
+
+        ConsoleLogger(String name) {
+            super(name);
+        }
+
+        @Override
+        public String getType() {
+            return "PZ Console Logger";
+        }
+
+        @Override
+        public void catching(Level level, Throwable t) {
+            this.log(Level.WARN, "Catching {}: {}", t.getClass().getName(), t.getMessage(), t);
+        }
+
+        @Override
+        public <T extends Throwable> T throwing(T t) {
+            this.log(Level.WARN, "Throwing {}: {}", t.getClass().getName(), t.getMessage(), t);
+            return t;
+        }
+
+        @Override
+        public void log(Level level, String message, Object... params) {
+            PrintStream out = streamFor(level);
+            if (out == null) {
+                return;
+            }
+            FormattedMessage formatted = new FormattedMessage(message, params);
+            out.println("[mixin] [" + this.getId() + "/" + level + "] " + formatted);
+            if (formatted.hasThrowable()) {
+                formatted.getThrowable().printStackTrace(out);
+            }
+        }
+
+        @Override
+        public void log(Level level, String message, Throwable t) {
+            PrintStream out = streamFor(level);
+            if (out == null) {
+                return;
+            }
+            out.println("[mixin] [" + this.getId() + "/" + level + "] " + message);
+            t.printStackTrace(out);
+        }
+
+        private static PrintStream streamFor(Level level) {
+            if (level == Level.FATAL || level == Level.ERROR || level == Level.WARN) {
+                return System.err;
+            }
+            if (level == Level.INFO || level == Level.DEBUG || level == Level.TRACE) {
+                return System.out;
+            }
+            return null;
+        }
     }
 
     static class ClassProvider implements IClassProvider {

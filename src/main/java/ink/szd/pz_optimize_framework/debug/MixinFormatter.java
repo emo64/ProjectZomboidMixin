@@ -29,7 +29,7 @@ public final class MixinFormatter {
     private static final String METHOD_CONT = "  |    |    |     ";
 
     private static final String STATUS_APPLIED = " applied";
-    private static final String STATUS_FAILED = " failed, maybe wrong method annotations?";
+    private static final String STATUS_FAILED = " FAILED, maybe wrong method annotations?";
     private static final String STATUS_NOT_LOADED = " (target not loaded yet)";
     private static final String STATUS_DISABLED = " (disabled)";
 
