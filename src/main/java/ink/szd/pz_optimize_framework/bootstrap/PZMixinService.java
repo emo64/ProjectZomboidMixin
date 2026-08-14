@@ -16,6 +16,7 @@ import java.io.PrintStream;
 import java.net.URL;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 
 public class PZMixinService extends MixinServiceAbstract {
     private final IContainerHandle primaryContainer = new ContainerHandleVirtual("PZMixin");
@@ -90,11 +91,33 @@ public class PZMixinService extends MixinServiceAbstract {
     /**
      * Minimal console logger: WARN/ERROR/FATAL go to System.err, INFO/DEBUG/TRACE
      * go to System.out. No logging framework is required at runtime.
+     *
+     * <p>The verbosity threshold is resolved once at class-load time from the
+     * {@code mixin.log.level} system property (values: TRACE DEBUG INFO WARN
+     * ERROR FATAL). When the property is absent the threshold follows
+     * {@code mixin.debug.verbose}: DEBUG when enabled, otherwise WARN.</p>
      */
     static final class ConsoleLogger extends LoggerAdapterAbstract {
 
+        private static final Level THRESHOLD = resolveThreshold();
+
         ConsoleLogger(String name) {
             super(name);
+        }
+
+        private static Level resolveThreshold() {
+            String configured = System.getProperty("mixin.log.level");
+            if (configured != null && !configured.isBlank()) {
+                try {
+                    return Level.valueOf(configured.trim().toUpperCase(Locale.ROOT));
+                } catch (IllegalArgumentException ignored) {
+                    // fall through to the defaults below
+                }
+            }
+            if ("true".equalsIgnoreCase(System.getProperty("mixin.debug.verbose"))) {
+                return Level.DEBUG;
+            }
+            return Level.WARN;
         }
 
         @Override
@@ -115,6 +138,9 @@ public class PZMixinService extends MixinServiceAbstract {
 
         @Override
         public void log(Level level, String message, Object... params) {
+            if (!passes(level)) {
+                return;
+            }
             PrintStream out = streamFor(level);
             if (out == null) {
                 return;
@@ -128,12 +154,31 @@ public class PZMixinService extends MixinServiceAbstract {
 
         @Override
         public void log(Level level, String message, Throwable t) {
+            if (!passes(level)) {
+                return;
+            }
             PrintStream out = streamFor(level);
             if (out == null) {
                 return;
             }
             out.println("[mixin] [" + this.getId() + "/" + level + "] " + message);
             t.printStackTrace(out);
+        }
+
+        private static boolean passes(Level level) {
+            return rank(level) >= rank(THRESHOLD);
+        }
+
+        private static int rank(Level level) {
+            switch (level) {
+                case FATAL: return 5;
+                case ERROR: return 4;
+                case WARN:  return 3;
+                case INFO:  return 2;
+                case DEBUG: return 1;
+                case TRACE: return 0;
+            }
+            return -1;
         }
 
         private static PrintStream streamFor(Level level) {
