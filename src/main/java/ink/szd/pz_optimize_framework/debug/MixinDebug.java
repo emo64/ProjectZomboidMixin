@@ -33,6 +33,13 @@ public final class MixinDebug {
     /** FQCN of the Sponge Mixin annotation (kept as a string to avoid hard dependency). */
     private static final String MIXIN_ANN = "Lorg/spongepowered/asm/mixin/Mixin;";
 
+    /** Annotation Mixin stamps onto every member it successfully merges into a target. */
+    private static final String MIXIN_MERGED_ANN = "Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;";
+
+    private static final String OVERWRITE_ANN = "Lorg/spongepowered/asm/mixin/Overwrite;";
+    private static final String ACCESSOR_ANN = "Lorg/spongepowered/asm/mixin/gen/Accessor;";
+    private static final String INVOKER_ANN = "Lorg/spongepowered/asm/mixin/gen/Invoker;";
+
     /** Handler annotation descriptors we recognise and pull "method = ..." from. */
     private static final List<String> HANDLER_ANNOTATIONS = List.of(
             "Lorg/spongepowered/asm/mixin/injection/Inject;",
@@ -56,6 +63,14 @@ public final class MixinDebug {
     private static final ArrayList<String> APPLIED_TARGETS = new ArrayList<>();
     /** Every zombie/* class that has been offered to the mixin transformer. */
     private static final ArrayList<String> SEEN_TARGETS = new ArrayList<>();
+
+    /**
+     * Per-target merge evidence read from the TRANSFORMED bytecode: each member
+     * that Mixin actually merged carries a visible {@code @MixinMerged} whose
+     * "mixin" value is the mixin FQCN. Keying:
+     * target class -> mixin simple name -> set of original handler names merged.
+     */
+    private static final Map<String, Map<String, Set<String>>> MERGED = new LinkedHashMap<>();
 
     /** Mixin class simple names declared in the mixins array of mixins.pz.json. */
     private static final Set<String> REGISTERED_MIXINS = new LinkedHashSet<>();
@@ -216,9 +231,9 @@ public final class MixinDebug {
             ClassNode node = new ClassNode();
             reader.accept(node, 0);
 
-            AnnotationNode mixinAnn = findAnnotation(node.visibleAnnotations);
+            AnnotationNode mixinAnn = findAnnotation(node.visibleAnnotations, MIXIN_ANN);
             if (mixinAnn == null) {
-                mixinAnn = findAnnotation(node.invisibleAnnotations);
+                mixinAnn = findAnnotation(node.invisibleAnnotations, MIXIN_ANN);
             }
             if (mixinAnn == null) {
                 return;
@@ -229,7 +244,7 @@ public final class MixinDebug {
             info.disabled = !REGISTERED_MIXINS.contains(simpleName);
 
             extractTargetClasses(mixinAnn, info);
-            extractTargetMethods(node, info);
+            extractHandlers(node, info);
 
             MIXINS.put(className, info);
         } catch (Exception e) {
@@ -256,7 +271,6 @@ public final class MixinDebug {
     private static void addTarget(MixinInfo info, String target) {
         if (target != null && !info.targetClasses.contains(target)) {
             info.targetClasses.add(target);
-            info.targetMethods.put(target, "");
         }
     }
 
@@ -270,84 +284,174 @@ public final class MixinDebug {
         return null;
     }
 
-    private static void extractTargetMethods(ClassNode node, MixinInfo info) {
+    /**
+     * Walks every method of the mixin, groups the handler methods (those carrying
+     * one of the recognised injector annotations) per declared target class and
+     * records each handler's original name plus the target method(s) it refers to.
+     */
+    private static void extractHandlers(ClassNode node, MixinInfo info) {
+        if (info.targetClasses.isEmpty()) {
+            return;
+        }
         for (MethodNode method : node.methods) {
-            List<String> targets = new ArrayList<>();
-            List<AnnotationNode> anns = method.visibleAnnotations;
-            if (anns == null) {
-                anns = method.invisibleAnnotations;
-            } else if (method.invisibleAnnotations != null) {
-                anns = new ArrayList<>(anns);
-                anns.addAll(method.invisibleAnnotations);
-            }
+            List<String> refs = new ArrayList<>();
+            boolean handler = false;
+            List<AnnotationNode> anns = allAnnotations(method);
             if (anns != null) {
                 for (AnnotationNode ann : anns) {
                     String desc = ann.desc;
-                    if (desc != null && HANDLER_ANNOTATIONS.contains(desc)) {
-                        if ("Lorg/spongepowered/asm/mixin/Overwrite;".equals(desc)) {
-                            targets.add(method.name);
+                    if (desc == null) {
+                        continue;
+                    }
+                    if (ACCESSOR_ANN.equals(desc) || INVOKER_ANN.equals(desc)) {
+                        handler = true;
+                        List<String> v = annotationValues(ann, "value");
+                        if (v != null) {
+                            refs.addAll(v);
+                        }
+                    } else if (HANDLER_ANNOTATIONS.contains(desc)) {
+                        handler = true;
+                        if (OVERWRITE_ANN.equals(desc)) {
+                            refs.add(method.name);
                         } else {
-                            String m = annotationMethod(ann);
-                            if (m != null && !m.isEmpty()) {
-                                targets.add(m);
+                            List<String> m = annotationValues(ann, "method");
+                            if (m != null) {
+                                refs.addAll(m);
                             }
                         }
                     }
                 }
             }
-            // A handler method is "declared for" the first declared target only; the
-            // mapping is informational, so one class per mixin is sufficient.
-            if (!targets.isEmpty() && !info.targetClasses.isEmpty()) {
-                String target = info.targetClasses.getFirst();
-                List<String> merged = new ArrayList<>();
-                String existing = info.targetMethods.get(target);
-                if (existing != null && !existing.isEmpty()) {
-                    for (String s : existing.split(":")) {
-                        if (!s.isEmpty()) {
-                            merged.add(s);
-                        }
-                    }
-                }
-                for (String t : targets) {
-                    if (!merged.contains(t)) {
-                        merged.add(t);
-                    }
-                }
-                Collections.sort(merged);
-                info.targetMethods.put(target, String.join(":", merged));
+            if (!handler || refs.isEmpty()) {
+                continue;
+            }
+            List<String> sorted = new ArrayList<>(new LinkedHashSet<>(refs));
+            Collections.sort(sorted);
+            MixinInfo.HandlerInfo handlerInfo = new MixinInfo.HandlerInfo(method.name, sorted);
+            for (String target : info.targetClasses) {
+                info.handlers.computeIfAbsent(target, k -> new ArrayList<>()).add(handlerInfo);
             }
         }
     }
 
-    private static String annotationMethod(AnnotationNode ann) {
+    private static List<AnnotationNode> allAnnotations(MethodNode method) {
+        List<AnnotationNode> visible = method.visibleAnnotations;
+        List<AnnotationNode> invisible = method.invisibleAnnotations;
+        if (visible == null) {
+            return invisible;
+        }
+        if (invisible == null) {
+            return visible;
+        }
+        List<AnnotationNode> merged = new ArrayList<>(visible.size() + invisible.size());
+        merged.addAll(visible);
+        merged.addAll(invisible);
+        return merged;
+    }
+
+    /** Returns every value of the named annotation member, or null when absent. */
+    private static List<String> annotationValues(AnnotationNode ann, String member) {
         if (ann.values == null) {
             return null;
         }
         for (int i = 0; i < ann.values.size() - 1; i += 2) {
             String key = (String) ann.values.get(i);
-            if ("method".equals(key)) {
+            if (member.equals(key)) {
+                List<String> result = new ArrayList<>();
                 Object value = ann.values.get(i + 1);
-                if (value instanceof List<?> list && !list.isEmpty()) {
-                    return (String) list.getFirst();
+                if (value instanceof List<?> list) {
+                    for (Object v : list) {
+                        if (v instanceof String s) {
+                            result.add(s);
+                        }
+                    }
+                } else if (value instanceof String s) {
+                    result.add(s);
                 }
-                if (value instanceof String s) {
-                    return s;
-                }
+                return result;
             }
         }
         return null;
     }
 
-    private static AnnotationNode findAnnotation(List<AnnotationNode> annotations) {
+    private static AnnotationNode findAnnotation(List<AnnotationNode> annotations, String desc) {
         if (annotations == null) {
             return null;
         }
         for (AnnotationNode ann : annotations) {
-            if (MixinDebug.MIXIN_ANN.equals(ann.desc)) {
+            if (desc.equals(ann.desc)) {
                 return ann;
             }
         }
         return null;
+    }
+
+    /**
+     * Records which mixin members were actually merged into {@code targetClass}
+     * by inspecting the transformed bytecode for visible {@code @MixinMerged}
+     * annotations. This is the precise per-mixin/per-method "applied" signal,
+     * replacing the coarse whole-class bytecode-diff heuristic.
+     */
+    public static void recordMerged(String targetClass, byte[] transformedBytes) {
+        try {
+            ClassNode node = new ClassNode();
+            new ClassReader(transformedBytes).accept(node, ClassReader.SKIP_FRAMES);
+            for (MethodNode method : node.methods) {
+                String mixin = mergedMixinName(method);
+                if (mixin == null) {
+                    continue;
+                }
+                String simpleName = mixin.substring(mixin.lastIndexOf('.') + 1);
+                MERGED.computeIfAbsent(targetClass, k -> new LinkedHashMap<>())
+                      .computeIfAbsent(simpleName, k -> new LinkedHashSet<>())
+                      .add(mergedOriginalName(method.name));
+            }
+        } catch (Exception e) {
+            System.err.println("[MixinDebug] Failed to inspect merged members of " + targetClass + ": " + e);
+        }
+    }
+
+    private static String mergedMixinName(MethodNode method) {
+        AnnotationNode ann = findAnnotation(method.visibleAnnotations, MIXIN_MERGED_ANN);
+        if (ann == null) {
+            ann = findAnnotation(method.invisibleAnnotations, MIXIN_MERGED_ANN);
+        }
+        if (ann == null || ann.values == null) {
+            return null;
+        }
+        for (int i = 0; i < ann.values.size() - 1; i += 2) {
+            if ("mixin".equals(ann.values.get(i))) {
+                return (String) ann.values.get(i + 1);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Decodes the mangled merged method name ("handler$&lt;uid&gt;$&lt;originalName&gt;")
+     * back to the original handler name. Non-injector merged members (e.g.
+     * {@code @Overwrite}) keep their plain name and are returned unchanged.
+     */
+    private static String mergedOriginalName(String mergedName) {
+        int idx = mergedName.lastIndexOf('$');
+        return idx < 0 ? mergedName : mergedName.substring(idx + 1);
+    }
+
+    /** True if the given mixin merged at least one member into the target class. */
+    public static boolean isMixinApplied(String targetClass, String mixinSimpleName) {
+        Set<String> handlerNames = mergedHandlerNames(targetClass, mixinSimpleName);
+        return handlerNames != null && !handlerNames.isEmpty();
+    }
+
+    /** True if the given handler method was actually merged into the target class. */
+    public static boolean isHandlerApplied(String targetClass, String mixinSimpleName, String handlerName) {
+        Set<String> handlerNames = mergedHandlerNames(targetClass, mixinSimpleName);
+        return handlerNames != null && handlerNames.contains(handlerName);
+    }
+
+    private static Set<String> mergedHandlerNames(String targetClass, String mixinSimpleName) {
+        Map<String, Set<String>> byMixin = MERGED.get(targetClass);
+        return byMixin == null ? null : byMixin.get(mixinSimpleName);
     }
 
     /** Records that the given target class was offered to the transformer. */
@@ -384,6 +488,21 @@ public final class MixinDebug {
             return;
         }
         dumped = true;
-        System.out.print(new MixinFormatter(MIXINS, MixinDebug::isApplied, MixinDebug::isSeen).format());
+        System.out.print(new MixinFormatter(MIXINS, new MixinStatusProvider() {
+            @Override
+            public boolean isSeen(String targetClass) {
+                return MixinDebug.isSeen(targetClass);
+            }
+
+            @Override
+            public boolean isMixinApplied(String targetClass, String mixinSimpleName) {
+                return MixinDebug.isMixinApplied(targetClass, mixinSimpleName);
+            }
+
+            @Override
+            public boolean isHandlerApplied(String targetClass, String mixinSimpleName, String handlerName) {
+                return MixinDebug.isHandlerApplied(targetClass, mixinSimpleName, handlerName);
+            }
+        }).format());
     }
 }

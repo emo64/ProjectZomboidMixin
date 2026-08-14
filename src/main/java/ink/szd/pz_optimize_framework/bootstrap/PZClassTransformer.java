@@ -17,6 +17,9 @@ public record PZClassTransformer(IMixinTransformer transformer) implements Class
 
             boolean applied = result != null && !java.util.Arrays.equals(result, classfileBuffer);
             MixinDebug.recordApplied(classDotName, applied);
+            if (applied) {
+                MixinDebug.recordMerged(classDotName, result);
+            }
 
             if (className.contains("GameWindow")) {
                 if (applied) {
