@@ -12,8 +12,12 @@ import zombie.iso.ISWorldObjectContextMenuLogic;
 @Mixin(ISWorldObjectContextMenuLogic.class)
 public class SleepOptionMixin {
     @ModifyConstant(method = "doSleepOption", remap = false, constant = @Constant(doubleValue = 1.0))
-
-    private double sleepThreshold(double original) {
+    private static double sleepDurationThreshold(double original) {
         return 0.16;
+    }
+
+    @ModifyConstant(method = "doSleepOption", remap = false, constant = @Constant(floatValue = 0.3F))
+    private static float sleepFatigueThreshold(float original) {
+        return 0.1F;
     }
 }
