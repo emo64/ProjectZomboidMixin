@@ -13,7 +13,8 @@
     "lua_reload.IngameStateExitPersistMixin",
     "lua_reload.ConnectToServerReconnectSkipMixin",
     "lua_reload.GameWindowInitModsRestoreMixin",
-    "lua_reload.CoreResetLuaDiagMixin"
+    "lua_reload.CoreResetLuaKeeperSyncMixin",
+    "mixin_version_text.LuaManagerRunLuaInjectMixin"
   ],
   "client": [],
   "server": []
