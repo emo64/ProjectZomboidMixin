@@ -14,7 +14,8 @@
     "lua_reload.ConnectToServerReconnectSkipMixin",
     "lua_reload.GameWindowInitModsRestoreMixin",
     "lua_reload.CoreResetLuaKeeperSyncMixin",
-    "mixin_version_text.LuaManagerRunLuaInjectMixin"
+    "mixin_version_text.LuaManagerRunLuaInjectMixin",
+    "MP_SleepAnnouncementMixin"
   ],
   "client": [],
   "server": []
