@@ -239,6 +239,11 @@ public class PZMixinService extends MixinServiceAbstract {
             return classNode;
         }
 
+        @Override
+        public ClassNode getClassNode(String name, boolean runTransformers, int i) throws ClassNotFoundException, IOException {
+            return getClassNode(name, runTransformers);
+        }
+
         private byte[] readAllBytes(InputStream inputStream) throws IOException {
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
             int nRead;

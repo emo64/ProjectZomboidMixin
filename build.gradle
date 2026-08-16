@@ -15,9 +15,9 @@ repositories {
 }
 
 dependencies {
-    implementation 'org.spongepowered:mixin:0.8.5'
+    implementation 'org.spongepowered:mixin:0.8.7'
     implementation 'com.google.code.gson:gson:2.13.2'
-    implementation 'com.github.LlamaLad7.MixinExtras:mixinextras-common:0.2.2'
+    implementation 'io.github.llamalad7:mixinextras-common:0.5.4'
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 
     implementation 'org.ow2.asm:asm:9.8'

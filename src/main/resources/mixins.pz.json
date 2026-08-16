@@ -1,13 +1,12 @@
 {
   "required": true,
   "package": "ink.szd.pz_optimize_framework.mixins",
-  "compatibilityLevel": "JAVA_11",
+  "compatibilityLevel": "JAVA_16",
   "mixins": [
     "GameWindowEnterMixin",
     "SleepOptionMixin",
     "TranslatorGsonMixin",
     "IsoMetaChunkRoomIndexMixin",
-    "RecipeCodeOnCreateMakeCoffeeFluidMixin",
     "ecs.ECSGetClassCacheMixin",
     "ecs.GameCharacterStateMachineCacheMixin",
     "lua_reload.IngameStateExitPersistMixin",

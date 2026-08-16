@@ -6,6 +6,7 @@ import ink.szd.pz_optimize_framework.bootstrap.PZMixinTransformer;
 import org.spongepowered.asm.launch.MixinBootstrap;
 import org.spongepowered.asm.mixin.MixinEnvironment;
 import org.spongepowered.asm.mixin.Mixins;
+import org.spongepowered.asm.mixin.extensibility.IMixinConfigSource;
 
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Method;
@@ -35,7 +36,7 @@ public class AgentMain {
         setMixinPhaseToDefault();
         var mixinTransformer = new PZMixinTransformer();
         MixinExtrasBootstrap.init();
-        Mixins.addConfiguration("mixins.pz.json");
+        Mixins.addConfiguration("mixins.pz.json", (IMixinConfigSource) null);
 
         inst.addTransformer(new PZClassTransformer(mixinTransformer), true);
         System.out.println("[AgentJar] Mixin loaded successfully!");
