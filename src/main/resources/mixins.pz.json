@@ -14,7 +14,8 @@
     "lua_reload.GameWindowInitModsRestoreMixin",
     "lua_reload.CoreResetLuaKeeperSyncMixin",
     "mixin_version_text.LuaManagerRunLuaInjectMixin",
-    "MP_SleepAnnouncementMixin"
+    "MP_SleepAnnouncementMixin",
+    "AimAndWakeupMixin"
   ],
   "client": [],
   "server": []
